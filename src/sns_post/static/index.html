@@ -55,10 +55,10 @@ textarea{resize:vertical;min-height:120px;line-height:1.6}
 .imgBtn:disabled{opacity:.35;cursor:default}
 .addBtn{align-self:flex-start;height:40px;padding:0 14px;border:1.5px dashed #8FB894;border-radius:12px;background:var(--sheet);color:#1E5B22;font:inherit;font-size:14px;font-weight:500;cursor:pointer}
 .addBtn:disabled{opacity:.5;cursor:default}
-/* 大きなプレビュー（Instagram と同じく横にスクロール。1枚目に合わせて正方形で切り取る） */
+/* 大きなプレビュー（Instagram と同じく横にスクロール。全部を1枚目の形にそろえて切り取る。--ar は 幅/高さ） */
 .preview{display:flex;flex-direction:column;gap:6px}
-.strip{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:14px;padding-bottom:4px}
-.slide{position:relative;flex:0 0 88%;aspect-ratio:1/1;scroll-snap-align:start;border-radius:14px;overflow:hidden;background:#ECE6D3;margin:0}
+.strip{--ar:1;display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:14px;padding-bottom:4px}
+.slide{position:relative;flex:0 0 88%;aspect-ratio:var(--ar);scroll-snap-align:start;border-radius:14px;overflow:hidden;background:#ECE6D3;margin:0}
 .strip .slide:only-child{flex-basis:100%}
 .slide img{width:100%;height:100%;object-fit:cover;display:block}
 .slide .no{position:absolute;top:8px;right:8px;padding:3px 9px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;font-size:12px}
@@ -447,6 +447,7 @@ function renderPreview() {
   previewKey = key;
   const strip = $("strip");
   strip.replaceChildren();
+  setPreviewShape(null, items.length);
   if (!show) return;
   items.forEach((it, n) => {
     const fig = document.createElement("figure");
@@ -465,7 +466,10 @@ function renderPreview() {
         fig.prepend(ph);
         renderImageMarks(); refresh();
       });
-      img.addEventListener("load", () => { if (it.bad) { it.bad = false; renderImageMarks(); refresh(); } });
+      img.addEventListener("load", () => {
+        if (n === 0 && previewKey === key) setPreviewShape(img.naturalWidth / img.naturalHeight, items.length);
+        if (it.bad) { it.bad = false; renderImageMarks(); refresh(); }
+      });
       img.src = src;
       fig.append(img);
     } else {
@@ -477,9 +481,25 @@ function renderPreview() {
     fig.append(no);
     strip.append(fig);
   });
-  $("previewNote").textContent = items.length > 1
-    ? `横にスクロールすると ${items.length}枚目まで見られます。Instagram では1枚目の形（ここでは正方形）にそろえて切り取られます`
-    : "Instagram では正方形に切り取られます（既定）";
+}
+// プレビューの形を、1枚目の画像の縦横比（幅/高さ）に合わせる。API で使える範囲は 縦 4:5 〜 横 1.91:1 で、外れたら真ん中で切り取られる
+const AR_MIN = 4 / 5, AR_MAX = 1.91;
+function shapeName(r) {
+  if (Math.abs(r - 1) < 0.02) return "正方形（1:1）";
+  if (Math.abs(r - AR_MIN) < 0.02) return "縦長（4:5）";
+  if (Math.abs(r - AR_MAX) < 0.03) return "横長（1.91:1）";
+  return r < 1 ? `縦長（幅:高さ ＝ 1:${(1 / r).toFixed(2)}）` : `横長（${r.toFixed(2)}:1）`;
+}
+function setPreviewShape(raw, count) {
+  const r = raw ? Math.min(AR_MAX, Math.max(AR_MIN, raw)) : 1;
+  $("strip").style.setProperty("--ar", String(r));
+  const out = raw && (raw < AR_MIN - 0.005 || raw > AR_MAX + 0.005)
+    ? `1枚目は${raw < 1 ? "縦" : "横"}に長すぎるので、真ん中を${shapeName(r)}で切り取って表示しています。`
+    : "";
+  const shape = raw ? `1枚目の形：${shapeName(r)}。${out}` : "1枚目を読み込むと、その形で表示します。";
+  $("previewNote").textContent = count > 1
+    ? `${shape}横にスクロールすると ${count}枚目まで見られます。2枚目からも1枚目の形にそろえて切り取られます（このツールから形は指定できません。形を変えるときは画像を切り取ってから使います）`
+    : `${shape}（このツールから形は指定できません。形を変えるときは画像を切り取ってから使います）`;
 }
 function renderImageMarks() {  // 開けない画像の番号を赤くする（欄は作り直さない＝打っている途中でも邪魔しない）
   const rows = $("imgList").children;

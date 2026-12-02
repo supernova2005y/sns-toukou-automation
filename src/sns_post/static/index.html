@@ -43,7 +43,28 @@ label,.lbl{font-size:13px;font-weight:500;color:var(--sub)}
 .field{display:flex;flex-direction:column;gap:6px}
 textarea,input[type=url],input[type=datetime-local]{border:1px solid var(--line);border-radius:12px;padding:12px;font:inherit;font-size:16px;background:#fff;color:var(--ink);width:100%}
 textarea{resize:vertical;min-height:120px;line-height:1.6}
-#xText,#image{min-height:64px}
+#xText{min-height:64px}
+/* 画像の行（1枚ずつ） */
+.imgList{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.imgRow{display:flex;align-items:center;gap:6px}
+.imgNo{flex:0 0 26px;height:26px;border-radius:50%;background:var(--greenSoft);color:#1E5B22;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.imgRow.bad .imgNo{background:var(--redSoft);color:var(--red)}
+.imgRow input{flex:1 1 auto;min-width:0;height:44px;padding:0 10px;font-size:14px}
+.imgRow .keyName{flex:1 1 auto;min-width:0;height:44px;display:flex;align-items:center;padding:0 10px;border:1px dashed var(--line);border-radius:12px;font-size:13px;color:var(--sub)}
+.imgBtn{flex:0 0 36px;height:36px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);font:inherit;font-size:15px;cursor:pointer;padding:0}
+.imgBtn:disabled{opacity:.35;cursor:default}
+.addBtn{align-self:flex-start;height:40px;padding:0 14px;border:1.5px dashed #8FB894;border-radius:12px;background:var(--sheet);color:#1E5B22;font:inherit;font-size:14px;font-weight:500;cursor:pointer}
+.addBtn:disabled{opacity:.5;cursor:default}
+/* 大きなプレビュー（Instagram と同じく横にスクロール。1枚目に合わせて正方形で切り取る） */
+.preview{display:flex;flex-direction:column;gap:6px}
+.strip{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:14px;padding-bottom:4px}
+.slide{position:relative;flex:0 0 88%;aspect-ratio:1/1;scroll-snap-align:start;border-radius:14px;overflow:hidden;background:#ECE6D3;margin:0}
+.strip .slide:only-child{flex-basis:100%}
+.slide img{width:100%;height:100%;object-fit:cover;display:block}
+.slide .no{position:absolute;top:8px;right:8px;padding:3px 9px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;font-size:12px}
+.slide .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;text-align:center;font-size:13px;color:var(--sub)}
+.slide.bad{background:var(--redSoft)}
+.slide.bad .ph{color:var(--red);font-weight:700}
 .imgCount{font-size:12px;color:var(--sub);margin:0}
 .imgCount.over{color:var(--red);font-weight:700}
 .linkBtn{border:0;background:none;color:var(--teal);font:inherit;font-size:12px;text-decoration:underline;cursor:pointer;padding:0;margin-left:8px}
@@ -106,21 +127,26 @@ button.sched:hover{border-color:var(--teal)}
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
     </button>
   </div>
+  <div class="preview" id="preview" hidden>
+    <div class="strip" id="strip" role="region" aria-label="Instagram での見え方（横にスクロール）" tabindex="0"></div>
+    <p class="hint" id="previewNote"></p>
+  </div>
   <div class="field">
     <label for="text">言葉で伝える</label>
     <textarea id="text" rows="5" placeholder="今日のお知らせ、新メニュー、営業時間など"></textarea>
     <div class="counter"><span id="igCount">Instagram 0/2200</span><span id="xCount">X 0/280</span></div>
   </div>
   <div class="field" id="imageField">
-    <label for="image">画像のURL（Instagram用・https の公開URL。1行に1枚）</label>
-    <textarea id="image" rows="2" placeholder="https://…/photo.jpg" inputmode="url" autocomplete="off" spellcheck="false"></textarea>
+    <span class="lbl" id="imgLabel">画像（Instagram用・https の公開URL。1欄に1枚）</span>
+    <ol class="imgList" id="imgList" aria-labelledby="imgLabel"></ol>
+    <button type="button" class="addBtn" id="addImg">＋ 画像を追加</button>
     <div id="uploadRow" hidden>
       <label for="file">PCの画像（JPEG）を選ぶ（いくつでも）</label>
       <input type="file" id="file" accept="image/jpeg" multiple>
-      <p class="hint"><span id="fileMsg"></span><button type="button" class="linkBtn" id="clearKeys" hidden>PCの画像を外す</button></p>
+      <p class="hint" id="fileMsg"></p>
     </div>
     <p class="imgCount" id="imgCount"></p>
-    <p class="hint">2〜20枚なら、まとめて1つの投稿（カルーセル）にします。並びは URL → PCの画像 の順。PCの画像は、画像の置き場所（STORAGE_*）を設定したときだけ選べます</p>
+    <p class="hint">2〜20枚なら、まとめて1つの投稿（カルーセル）にします。並びはこの欄の順（↑↓で入れ替え）。URL をまとめて貼ると、1枚ずつの欄に分けます。PCの画像は、画像の置き場所（STORAGE_*）を設定したときだけ選べます</p>
   </div>
   <div class="field" id="xTextField">
     <label for="xText">Xだけ別の文面（任意）</label>
@@ -148,7 +174,8 @@ button.sched:hover{border-color:var(--teal)}
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
-const state = { ig: true, x: true, sending: false, editing: null, publishEnabled: false, uploadEnabled: false, imageKeys: [], loaded: "" };  // editing: { name, version }
+const state = { ig: true, x: true, sending: false, editing: null, publishEnabled: false, uploadEnabled: false, images: [{ v: "" }], loaded: "" };
+// images: 画像1枚ずつ。{ v: URL または image_key, src: プレビュー用（PCの画像を上げたときだけ）, bad: ブラウザで開けなかった }  // editing: { name, version }
 
 // X と同じ数え方（日本語は1文字=2、URLは23）。サーバー側の x_weighted_length と同じ
 function xLen(s) {
@@ -299,11 +326,18 @@ function refresh() {
   const d = v ? new Date(v) : null;
   const future = d && d > new Date();
   $("whenLabel").textContent = !d ? "日時を選んでください" : future ? `${fmt(d)} にポストします` : "過ぎた日時になっています";
-  const urls = imageUrls();
-  const total = urls.length + state.imageKeys.length;
-  const imagesOk = total >= 1 && total <= 20 && urls.every((u) => u.startsWith("https://"));
-  $("imgCount").textContent = total === 0 ? "画像がありません" : total === 1 ? "画像 1枚" : `画像 ${total}枚（まとめて1つの投稿）${total > 20 ? "：20枚までです" : ""}`;
-  $("imgCount").className = state.ig && total > 0 && !imagesOk ? "imgCount over" : "imgCount";
+  const vals = imageValues();
+  const total = vals.length;
+  const notHttps = vals.filter((v) => isUrl(v) && !v.startsWith("https://")).length;
+  const imagesOk = total >= 1 && total <= 20 && notHttps === 0;
+  const bad = state.images.filter((it) => it.v.trim() && it.bad).length;
+  let count = total === 0 ? "画像がありません" : total === 1 ? "画像 1枚" : `画像 ${total}枚（まとめて1つの投稿）${total > 20 ? "：20枚までです" : ""}`;
+  if (notHttps) count += "：https:// で始まる URL にしてください";
+  else if (bad) count += `：開けない画像が ${bad}枚あります（Instagram も取りに行けないかもしれません）`;
+  $("imgCount").textContent = count;
+  $("imgCount").className = state.ig && total > 0 && (!imagesOk || bad) ? "imgCount over" : "imgCount";
+  $("addImg").disabled = state.images.length >= 20;
+  renderPreview();
   const ok = text.trim() && (state.ig || state.x) && future
     && !(state.x && xc > 280) && !(state.ig && (text.length > 2200 || !imagesOk));
   $("submitBtn").disabled = !ok || state.sending;
@@ -311,44 +345,176 @@ function refresh() {
   $("publishBtn").disabled = state.sending || !!dirty;
   $("publishBtn").textContent = dirty ? "変更を保存してから投稿できます" : "保存した内容で今すぐ投稿";
 }
-function imageUrls() {
-  return $("image").value.split(/\s+/).map((u) => u.trim()).filter(Boolean);
+const isUrl = (v) => v.includes("://");
+function imageValues() {
+  return state.images.map((it) => it.v.trim()).filter(Boolean);
 }
-function setImageKeys(keys) {
-  state.imageKeys = keys;
-  $("file").value = "";
-  $("fileMsg").textContent = keys.length ? `PCの画像 ${keys.length}枚を上げてあります` : "";
-  $("clearKeys").hidden = !keys.length;
+// 画像の欄を作り直す（並べ替え・追加・削除のとき）。focus: 作り直したあとにフォーカスする [行, ボタンの種類]
+function renderImages(focus) {
+  if (!state.images.length) state.images.push({ v: "" });
+  const list = $("imgList");
+  list.replaceChildren();
+  state.images.forEach((it, i) => {
+    const li = document.createElement("li");
+    li.className = "imgRow" + (it.v.trim() && it.bad ? " bad" : "");
+    const no = document.createElement("span");
+    no.className = "imgNo"; no.textContent = String(i + 1); no.setAttribute("aria-hidden", "true");
+    li.append(no);
+    if (it.v && !isUrl(it.v)) {  // PCから上げた画像（image_key）は書き換えない
+      const k = document.createElement("span");
+      k.className = "keyName"; k.textContent = `PCの画像（${i + 1}枚目）`;
+      li.append(k);
+    } else {
+      const inp = document.createElement("input");
+      inp.type = "url"; inp.value = it.v; inp.placeholder = "https://…/photo.jpg";
+      inp.autocomplete = "off"; inp.spellcheck = false;
+      inp.setAttribute("aria-label", `${i + 1}枚目の画像のURL`);
+      inp.dataset.i = i; inp.dataset.role = "url";
+      inp.addEventListener("input", () => onImageInput(i, inp));
+      // 1行の欄は、貼った改行を消して URL をつなげてしまう。改行で区切られた URL は、貼る前に分ける
+      inp.addEventListener("paste", (e) => {
+        const t = (e.clipboardData || window.clipboardData)?.getData("text") || "";
+        if (t.trim().split(/\s+/).length < 2) return;
+        e.preventDefault();
+        splitInto(i, t);
+      });
+      li.append(inp);
+    }
+    const btn = (label, aria, role, disabled, fn) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "imgBtn"; b.textContent = label; b.disabled = disabled;
+      b.setAttribute("aria-label", aria); b.dataset.i = i; b.dataset.role = role;
+      b.addEventListener("click", fn);
+      li.append(b);
+    };
+    btn("↑", `${i + 1}枚目を前へ`, "up", i === 0, () => moveImage(i, -1));
+    btn("↓", `${i + 1}枚目を後ろへ`, "down", i === state.images.length - 1, () => moveImage(i, 1));
+    btn("×", `${i + 1}枚目を外す`, "del", state.images.length === 1 && !it.v, () => removeImage(i));
+    list.append(li);
+  });
+  if (focus) {
+    const [i, role] = focus;
+    const el = list.querySelector(`[data-i="${i}"][data-role="${role}"]:not(:disabled)`) || list.querySelector(`[data-i="${i}"][data-role="url"]`);
+    if (el) el.focus();
+  }
+  refresh();
+}
+// 空白・改行で区切られた URL を、i 番目の欄から1枚ずつの欄に分ける。分けたら true
+function splitInto(i, text) {
+  const parts = text.split(/\s+/).map((u) => u.trim()).filter(Boolean);
+  if (parts.length < 2) return false;
+  state.images.splice(i, 1, ...parts.map((v) => ({ v })));
+  state.images = state.images.slice(0, 20);
+  renderImages([Math.min(i + parts.length - 1, state.images.length - 1), "url"]);
+  return true;
+}
+function onImageInput(i, inp) {
+  if (splitInto(i, inp.value)) return;
+  state.images[i] = { v: inp.value };
+  inp.closest("li").classList.remove("bad");
+  refresh();
+}
+function moveImage(i, d) {
+  const j = i + d;
+  if (j < 0 || j >= state.images.length) return;
+  [state.images[i], state.images[j]] = [state.images[j], state.images[i]];
+  renderImages([j, d < 0 ? "up" : "down"]);
+}
+function removeImage(i) {
+  state.images.splice(i, 1);
+  renderImages([Math.min(i, state.images.length - 1), "url"]);
+}
+function addImage() {
+  if (state.images.length >= 20) return;
+  const last = state.images[state.images.length - 1];
+  if (last && !last.v.trim()) { renderImages([state.images.length - 1, "url"]); return; }  // 空の欄があれば、そこへ
+  state.images.push({ v: "" });
+  renderImages([state.images.length - 1, "url"]);
+}
+function setImages(values) {
+  state.images = values.map((v) => ({ v }));
+  $("file").value = ""; $("fileMsg").textContent = "";
+  renderImages();
+}
+// 大きなプレビュー。中身（並び）が変わったときだけ作り直す（打つたびに画像を読み直さないため）
+let previewKey = "";
+function renderPreview() {
+  const items = state.images.filter((it) => it.v.trim());
+  const show = state.ig && items.length > 0;
+  $("preview").hidden = !show;
+  const key = show ? JSON.stringify(items.map((it) => [it.v.trim(), it.src || ""])) : "";
+  if (key === previewKey) return;
+  previewKey = key;
+  const strip = $("strip");
+  strip.replaceChildren();
+  if (!show) return;
+  items.forEach((it, n) => {
+    const fig = document.createElement("figure");
+    fig.className = "slide";
+    const v = it.v.trim();
+    const src = it.src || (v.startsWith("https://") ? v : "");
+    const no = document.createElement("span");
+    no.className = "no"; no.textContent = `${n + 1}/${items.length}`;
+    if (src) {
+      const img = document.createElement("img");
+      img.alt = `${n + 1}枚目`; img.decoding = "async"; img.referrerPolicy = "no-referrer";
+      img.addEventListener("error", () => {
+        it.bad = true; fig.classList.add("bad"); img.remove();
+        const ph = document.createElement("span");
+        ph.className = "ph"; ph.textContent = `${n + 1}枚目の画像を開けません。URL を確かめてください`;
+        fig.prepend(ph);
+        renderImageMarks(); refresh();
+      });
+      img.addEventListener("load", () => { if (it.bad) { it.bad = false; renderImageMarks(); refresh(); } });
+      img.src = src;
+      fig.append(img);
+    } else {
+      const ph = document.createElement("span");
+      ph.className = "ph";
+      ph.textContent = isUrl(v) ? "https:// で始まる URL にしてください" : "PCの画像（この画面ではプレビューできません）";
+      fig.append(ph);
+    }
+    fig.append(no);
+    strip.append(fig);
+  });
+  $("previewNote").textContent = items.length > 1
+    ? `横にスクロールすると ${items.length}枚目まで見られます。Instagram では1枚目の形（ここでは正方形）にそろえて切り取られます`
+    : "Instagram では正方形に切り取られます（既定）";
+}
+function renderImageMarks() {  // 開けない画像の番号を赤くする（欄は作り直さない＝打っている途中でも邪魔しない）
+  const rows = $("imgList").children;
+  state.images.forEach((it, i) => { if (rows[i]) rows[i].classList.toggle("bad", !!(it.v.trim() && it.bad)); });
 }
 async function uploadFile() {
   const files = [...$("file").files];
   if (!files.length) return;
   if (files.some((f) => f.type !== "image/jpeg")) { $("fileMsg").textContent = "JPEG の画像だけ使えます"; $("file").value = ""; return; }
-  const keys = [...state.imageKeys];
+  const added = [];
   try {
     for (const [i, f] of files.entries()) {
       $("fileMsg").textContent = `上げています… ${i + 1}/${files.length}`;
       const res = await fetch("/api/images", { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: f });
       const data = await res.json();
-      if (!res.ok) { setImageKeys(keys); $("fileMsg").textContent = data.error || "画像を上げられませんでした"; refresh(); return; }
-      keys.push(data.image_key);
+      if (!res.ok) { $("fileMsg").textContent = data.error || "画像を上げられませんでした"; break; }
+      added.push({ v: data.image_key, src: URL.createObjectURL(f) });
     }
-    setImageKeys(keys);
+    if (added.length === files.length) $("fileMsg").textContent = `PCの画像 ${added.length}枚を上げました`;
   } catch (e) {
-    setImageKeys(keys);
     $("fileMsg").textContent = "サーバーにつながりません";
   }
-  refresh();
+  $("file").value = "";
+  state.images = [...state.images.filter((it) => it.v.trim()), ...added].slice(0, 20);
+  renderImages();
 }
 function imagesBody() {
   if (!state.ig) return { image_url: null, image_key: null, images: [] };
-  const all = [...imageUrls(), ...state.imageKeys];
+  const all = imageValues();
   if (all.length > 1) return { image_url: null, image_key: null, images: all };
   const one = all[0] || "";
-  return one.includes("://") ? { image_url: one, image_key: null, images: [] } : { image_url: null, image_key: one || null, images: [] };
+  return isUrl(one) ? { image_url: one, image_key: null, images: [] } : { image_url: null, image_key: one || null, images: [] };
 }
 function snapshot() {
-  return JSON.stringify([$("text").value, $("xText").value, $("image").value, state.imageKeys, $("when").value, state.ig, state.x]);
+  return JSON.stringify([$("text").value, $("xText").value, imageValues(), $("when").value, state.ig, state.x]);
 }
 
 let returnFocus = null;
@@ -366,8 +532,8 @@ function showSheet(editing) {
 }
 function openSheet() {
   if (state.editing) {  // 編集の途中の内容は持ち越さない
-    ["text", "xText", "image", "when"].forEach((id) => { $(id).value = ""; });
-    setImageKeys([]);
+    ["text", "xText", "when"].forEach((id) => { $(id).value = ""; });
+    setImages([]);
     state.ig = true; state.x = true;
   }
   if (!$("when").value) $("when").value = localValue(nextDefault());
@@ -382,8 +548,7 @@ async function openEdit(name) {
     $("text").value = p.text;
     $("xText").value = p.x_text || "";
     const imgs = p.images && p.images.length ? p.images : [p.image_url, p.image_key].filter(Boolean);
-    $("image").value = imgs.filter((v) => v.includes("://")).join("\n");
-    setImageKeys(imgs.filter((v) => !v.includes("://")));
+    setImages(imgs);
     $("when").value = localValue(new Date(p.publish_at));
     state.ig = p.targets.includes("instagram");
     state.x = p.targets.includes("x");
@@ -397,8 +562,8 @@ function closeSheet() {
   (returnFocus && document.contains(returnFocus) ? returnFocus : $("openBtn")).focus();
 }
 function clearForm() {
-  ["text", "xText", "image", "when"].forEach((id) => { $(id).value = ""; });
-  setImageKeys([]);
+  ["text", "xText", "when"].forEach((id) => { $(id).value = ""; });
+  setImages([]);
   $("draftMsg").textContent = "";
   state.ig = true; state.x = true; state.editing = null;
 }
@@ -438,9 +603,10 @@ $("openBtn").addEventListener("click", openSheet);
 $("closeBtn").addEventListener("click", closeSheet);
 $("scrim").addEventListener("click", closeSheet);
 $("sheet").addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
-["text", "image", "when"].forEach((id) => $(id).addEventListener("input", refresh));
+["text", "when"].forEach((id) => $(id).addEventListener("input", refresh));
 $("file").addEventListener("change", uploadFile);
-$("clearKeys").addEventListener("click", () => { setImageKeys([]); refresh(); });
+$("addImg").addEventListener("click", addImage);
+renderImages();
 $("chipIg").addEventListener("click", () => { state.ig = !state.ig; refresh(); });
 $("chipX").addEventListener("click", () => { state.x = !state.x; refresh(); });
 $("submitBtn").addEventListener("click", submit);

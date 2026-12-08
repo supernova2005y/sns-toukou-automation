@@ -212,6 +212,7 @@ function svgCheck() {
 function svgClock(color) {
   return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`;
 }
+const SOON_MS = 2 * 60 * 1000;  // 時刻を過ぎてからこの間は「まもなく投稿します」（自動投稿は60秒ごと＋投稿にかかる時間）
 const DONE_COLORS = ["#7C9A7E", "#A88A6A", "#6F8FA0", "#B07A5A", "#9A7F8E", "#8E9A6B"];
 
 function tile(p, i) {
@@ -238,12 +239,17 @@ function tile(p, i) {
     return el;
   }
   el.classList.add("sched");
-  if (p.status === "overdue") el.classList.add("overdue");
-  const color = p.status === "overdue" ? "#B3261E" : "#1F5F73";
+  // 投稿モードの自動投稿は1分ごと。時刻の直後は「まもなく」、しばらく残っていたら赤で知らせる
+  const soon = p.status === "overdue" && state.publishEnabled && Date.now() - new Date(p.publish_at) < SOON_MS;
+  const late = p.status === "overdue" && !soon;
+  if (late) el.classList.add("overdue");
+  const color = late ? "#B3261E" : "#1F5F73";
   el.innerHTML = svgClock(color);
   const w = document.createElement("span"); w.className = "when"; w.textContent = when;
   const t = document.createElement("span"); t.className = "to";
-  t.textContent = p.status === "overdue" ? "時刻を過ぎています" : to;
+  t.textContent = soon ? "まもなく投稿します（1分以内）"
+    : late ? (state.publishEnabled ? "時刻を過ぎています（記録を確認）" : "時刻を過ぎています")
+    : to;
   const ex = document.createElement("span"); ex.className = "ex"; ex.textContent = p.excerpt;
   el.append(w, t, ex);
   if (p.editable) {

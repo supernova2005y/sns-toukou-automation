@@ -15,7 +15,7 @@ from .errors import ApiError, ConfigError, PostFileError
 
 # アプリ側の安全のための上限。Instagram 側の上限は公式で確認していない（未確認）
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
-DEFAULT_EXPIRES = 3600  # 署名付きURLの有効秒数。Meta が署名付きURLで取れるかは実アカウントで未確認
+DEFAULT_EXPIRES = 3600  # 署名付きURLの有効秒数。Meta が R2 の署名付きURLから取れることは実アカウントで確認（2026-12-08、画像1枚）
 
 
 class ImageStore(Protocol):

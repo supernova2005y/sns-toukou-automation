@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -27,6 +28,10 @@ from .storage import MAX_IMAGE_BYTES
 
 MAX_BODY = 64 * 1024
 EXCERPT_LEN = 40
+# 予約画面のプレビュー用の期限つきURL。見るだけなので短くする（投稿に使うURLは storage.DEFAULT_EXPIRES）
+PREVIEW_EXPIRES = 300
+# このツールが画像を上げたときに付ける名前の形（storage.S3ImageStore.upload）
+UPLOADED_KEY = re.compile(r"images/[0-9a-f]{32}\.jpg")
 
 
 def _summary(post: Post, status: str) -> dict:
@@ -200,6 +205,27 @@ def cancel_post(name: str, version: object, queue: Path, cancelled: Path) -> Pat
     return dest
 
 
+def queued_image_keys(queue: Path) -> set[str]:
+    """予約中（posts/queue/）のファイルに書かれた image_key。プレビューで見せてよい画像はこれだけ。
+
+    読めないファイルと、名前が _ で始まるファイル（止めてある予約）は数えない。投稿済み（done/）も見せない。
+    """
+    keys: set[str] = set()
+    if not queue.exists():
+        return keys
+    for path in queue.glob("*.md"):
+        if path.name.startswith("_"):
+            continue
+        try:
+            post = parse_post(path)
+        except PostFileError:
+            continue
+        if post.image_key:
+            keys.add(post.image_key)
+        keys.update(v for v in post.images if not is_image_url(v))
+    return keys
+
+
 def _index_html() -> bytes:
     return resources.files("sns_post").joinpath("static/index.html").read_bytes()
 
@@ -322,6 +348,9 @@ def make_handler(
             if path in ("/", "/index.html"):
                 self._send(HTTPStatus.OK, _index_html(), "text/html; charset=utf-8")
                 return
+            if path.startswith("/api/images/"):
+                self._preview_image(unquote(path[len("/api/images/"):]))
+                return
             if path == "/api/log":
                 self._json(HTTPStatus.OK, {"log": list(publisher.log) if publisher else []})
                 return
@@ -341,6 +370,32 @@ def make_handler(
                 self._run(lambda: (HTTPStatus.OK, {"post": read_post(name, queue)}))
             else:
                 self._json(HTTPStatus.NOT_FOUND, {"error": "見つかりません"})
+
+        def _preview_image(self, key: str) -> None:
+            """予約に書かれた画像を、短い期限つきURLへ案内する（画像そのものはサーバーを通らない）。
+
+            キーの形が正しいだけでは見せない。予約中のファイルに書かれているキーだけ（ほかの画像の名前を知っていても見られない）。
+            """
+            if image_store is None:
+                self._json(HTTPStatus.NOT_FOUND, {"error": "画像の置き場所が設定されていません"})
+                return
+            if not UPLOADED_KEY.fullmatch(key):
+                self._json(HTTPStatus.BAD_REQUEST, {"error": "画像の名前の形が正しくありません"})
+                return
+            if key not in queued_image_keys(queue):
+                self._json(HTTPStatus.NOT_FOUND, {"error": "予約にない画像です"})
+                return
+            try:
+                url = image_store.signed_url(key, PREVIEW_EXPIRES)
+            except ApiError as e:
+                self._json(HTTPStatus.BAD_GATEWAY, {"error": str(e)})
+                return
+            self.send_response(HTTPStatus.FOUND)
+            self.send_header("Location", url)
+            self.send_header("Content-Length", "0")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.end_headers()
 
         def _upload_image(self) -> None:
             """画像（JPEG の中身そのもの）を置き場所に上げて、キーを返す。"""

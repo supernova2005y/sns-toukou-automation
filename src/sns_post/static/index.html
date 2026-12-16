@@ -175,7 +175,7 @@ button.sched:hover{border-color:var(--teal)}
 "use strict";
 const $ = (id) => document.getElementById(id);
 const state = { ig: true, x: true, sending: false, editing: null, publishEnabled: false, uploadEnabled: false, images: [{ v: "" }], loaded: "" };
-// images: 画像1枚ずつ。{ v: URL または image_key, src: プレビュー用（PCの画像を上げたときだけ）, bad: ブラウザで開けなかった }  // editing: { name, version }
+// images: 画像1枚ずつ。{ v: URL または image_key, src: プレビュー用（PCの画像を上げた直後だけ。予約を開き直したら /api/images/ から）, bad: ブラウザで開けなかった }  // editing: { name, version }
 
 // X と同じ数え方（日本語は1文字=2、URLは23）。サーバー側の x_weighted_length と同じ
 function xLen(s) {
@@ -459,7 +459,9 @@ function renderPreview() {
     const fig = document.createElement("figure");
     fig.className = "slide";
     const v = it.v.trim();
-    const src = it.src || (v.startsWith("https://") ? v : "");
+    // PCから上げた画像（image_key）は、サーバーが予約にある画像だけ短い期限つきURLへ案内する
+    const keySrc = v && !isUrl(v) && state.uploadEnabled ? "/api/images/" + encodeURI(v) : "";
+    const src = it.src || (v.startsWith("https://") ? v : keySrc);
     const no = document.createElement("span");
     no.className = "no"; no.textContent = `${n + 1}/${items.length}`;
     if (src) {
@@ -468,7 +470,9 @@ function renderPreview() {
       img.addEventListener("error", () => {
         it.bad = true; fig.classList.add("bad"); img.remove();
         const ph = document.createElement("span");
-        ph.className = "ph"; ph.textContent = `${n + 1}枚目の画像を開けません。URL を確かめてください`;
+        ph.className = "ph";
+        ph.textContent = isUrl(v) ? `${n + 1}枚目の画像を開けません。URL を確かめてください`
+          : `${n + 1}枚目の画像を開けません（保存していない名前や、置き場所から消えた画像は表示できません）`;
         fig.prepend(ph);
         renderImageMarks(); refresh();
       });
@@ -481,7 +485,7 @@ function renderPreview() {
     } else {
       const ph = document.createElement("span");
       ph.className = "ph";
-      ph.textContent = isUrl(v) ? "https:// で始まる URL にしてください" : "PCの画像（この画面ではプレビューできません）";
+      ph.textContent = isUrl(v) ? "https:// で始まる URL にしてください" : "PCの画像（画像の置き場所 STORAGE_* が設定されていないため表示できません）";
       fig.append(ph);
     }
     fig.append(no);

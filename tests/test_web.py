@@ -325,3 +325,127 @@ def test_upload_image_without_store_is_refused(tmp_path):
     finally:
         srv.shutdown()
     assert status == 403 and "STORAGE_" in data["error"]
+
+
+# --- 予約画面のプレビュー（GET /api/images/<キー>）。偽の置き場所を使う ---
+KEY_A = "images/" + "a" * 32 + ".jpg"
+KEY_B = "images/" + "b" * 32 + ".jpg"
+KEY_C = "images/" + "c" * 32 + ".jpg"
+
+
+class _RecordingStore(_FakeStore):
+    def __init__(self):
+        super().__init__()
+        self.asked = []  # (key, expires)
+
+    def signed_url(self, key, expires=3600):
+        self.asked.append((key, expires))
+        return "https://signed.example.com/" + key + "?sig=x"
+
+
+def _write(path, body):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(body, encoding="utf-8")
+
+
+def _queue_with_images(tmp_path):
+    """1枚の予約（KEY_A）と、カルーセルの予約（URL と KEY_B）。KEY_C は投稿済みと止めた予約にだけある。"""
+    q, d = tmp_path / "queue", tmp_path / "done"
+    _write(q / "2026-11-11_2000.md", f"---\npublish_at: 2026-11-11 20:00:00+09:00\ntargets: [instagram]\nimage_key: {KEY_A}\n---\n1枚\n")
+    _write(
+        q / "2026-11-12_2000.md",
+        f"---\npublish_at: 2026-11-12 20:00:00+09:00\ntargets: [instagram]\nimages:\n- https://example.com/1.jpg\n- {KEY_B}\n---\n2枚\n",
+    )
+    _write(q / "_2026-11-13_2000.md", f"---\npublish_at: 2026-11-13 20:00:00+09:00\ntargets: [instagram]\nimage_key: {KEY_C}\n---\n止めた予約\n")
+    _write(d / "2026-11-01_2000.md", f"---\npublish_at: 2026-11-01 20:00:00+09:00\ntargets: [instagram]\nimage_key: {KEY_C}\nresults:\n  instagram: '1'\n---\n済み\n")
+    _write(q / "2026-11-14_2000.md", "---\npublish_at: こわれた日時\n---\n読めない予約\n")
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None  # 案内先（本物なら R2）には行かず、案内そのものを確かめる
+
+
+def _get_preview(base, key):
+    opener = urllib.request.build_opener(_NoRedirect)
+    try:
+        with opener.open(base + "/api/images/" + key) as r:
+            return r.status, dict(r.headers)
+    except urllib.error.HTTPError as e:
+        return e.code, dict(e.headers)
+
+
+def test_queued_image_keys_only_from_pending_readable_posts(tmp_path):
+    from sns_post.web import queued_image_keys
+
+    _queue_with_images(tmp_path)
+    assert queued_image_keys(tmp_path / "queue") == {KEY_A, KEY_B}  # 止めた予約・投稿済み・URL・読めない予約は入らない
+    assert queued_image_keys(tmp_path / "nothing") == set()
+
+
+@pytest.mark.parametrize("key", [KEY_A, KEY_B])
+def test_preview_redirects_to_short_signed_url_for_queued_key(tmp_path, key):
+    _queue_with_images(tmp_path)
+    store = _RecordingStore()
+    srv, base = _serve(tmp_path, store)
+    try:
+        status, headers = _get_preview(base, key)
+    finally:
+        srv.shutdown()
+    assert status == 302
+    assert headers["Location"] == "https://signed.example.com/" + key + "?sig=x"
+    assert headers["Cache-Control"] == "no-store"
+    assert store.asked == [(key, 300)]  # プレビューは5分だけ有効（投稿用の1時間ではない）
+
+
+@pytest.mark.parametrize(
+    "key, code",
+    [
+        (KEY_C, 404),  # 形は正しいが、止めた予約と投稿済みにしかない
+        ("images/" + "d" * 32 + ".jpg", 404),  # 形は正しいが、どの予約にもない（名前を推測しても見られない）
+        ("images/../secret.jpg", 400),
+        ("images/%2e%2e/" + "a" * 32 + ".jpg", 400),
+        ("other/" + "a" * 32 + ".jpg", 400),
+        ("images/" + "A" * 32 + ".jpg", 400),
+        ("images/abc.jpg", 400),
+        (KEY_A + "x", 400),
+        ("", 400),
+    ],
+)
+def test_preview_refuses_keys_not_in_queue_or_badly_shaped(tmp_path, key, code):
+    _queue_with_images(tmp_path)
+    store = _RecordingStore()
+    srv, base = _serve(tmp_path, store)
+    try:
+        status, headers = _get_preview(base, key)
+    finally:
+        srv.shutdown()
+    assert status == code
+    assert "Location" not in headers
+    assert store.asked == []  # 断るときは期限つきURLを作らない
+
+
+def test_preview_without_store_is_refused(tmp_path):
+    _queue_with_images(tmp_path)
+    srv, base = _serve(tmp_path, None)
+    try:
+        status, headers = _get_preview(base, KEY_A)
+    finally:
+        srv.shutdown()
+    assert status == 404 and "Location" not in headers
+
+
+def test_preview_reports_store_error_without_redirect(tmp_path):
+    from sns_post.errors import ApiError
+
+    class _Broken(_FakeStore):
+        def signed_url(self, key, expires=3600):
+            raise ApiError("画像のURLを作れませんでした: ClientError")
+
+    _queue_with_images(tmp_path)
+    srv, base = _serve(tmp_path, _Broken())
+    try:
+        status, headers = _get_preview(base, KEY_A)
+    finally:
+        srv.shutdown()
+    assert status == 502 and "Location" not in headers

@@ -31,7 +31,7 @@ Instagram と X への予約投稿を、**公式 API だけ**で自動化する 
 | 画像の置き場所（Cloudflare R2） | ✅ 予約画面でPCの画像を選ぶ → 自動で R2 に上がり、署名付きURLで Instagram に投稿されるまで確認（画像1枚） |
 | 定期実行 | 🔶 テストでのみ確認 |
 | 生成AIの下書き | ✅ Gemini の実際のキーで確認（コマンドと予約画面のボタン）。Claude は未確認 |
-| テスト | ✅ 172件（SNS の API と生成AI は偽物に差し替え）。GitHub Actions で自動実行 |
+| テスト | ✅ 177件（SNS の API と生成AI は偽物に差し替え）。GitHub Actions で自動実行 |
 
 ## 3分で始める
 
@@ -178,7 +178,7 @@ draft.py（X 用の文面の下書き。文字数を数えて作り直させる�
 | 予約画面 | Python の標準ライブラリだけのローカル Web サーバー＋素の HTML・CSS・JavaScript |
 | 画像の置き場所（任意） | S3 互換ストレージ（boto3）。非公開のバケット＋期限つきURL |
 | データ | Markdown＋YAML の投稿ファイル（PyYAML）。データベースは使わない |
-| テスト | pytest（172件。SNS の API も生成AIも偽物に差し替え） |
+| テスト | pytest（177件。SNS の API も生成AIも偽物に差し替え） |
 | CI | GitHub Actions（push のたびに Python 3.10 と 3.13 でテスト） |
 
 ### 開発の進め方と、AIの使い方

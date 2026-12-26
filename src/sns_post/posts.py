@@ -33,7 +33,8 @@ X_TEXT_MAX = 280  # Xの「重みつき文字数」の上限。数え方は x_we
 
 # X の数え方（twitter-text v3 の設定）。この範囲の文字は1、ほか（日本語・絵文字など）は2と数える
 _X_WEIGHT1_RANGES = ((0x0000, 0x10FF), (0x2000, 0x200D), (0x2010, 0x201F), (0x2032, 0x2037))
-_X_URL = re.compile(r"https?://\S+", re.IGNORECASE)
+# URL は半角の「URL に使える文字」が続くところまで。すぐ後ろの日本語や、文末の . , ) などは URL に含めない（公式の twitter-text と同じ）
+_X_URL = re.compile(r"https?://[A-Za-z0-9!?*'();:&=+$/%#\[\]_.,~|@-]*[A-Za-z0-9=_#/&-]", re.IGNORECASE)
 X_URL_LENGTH = 23  # URL は長さにかかわらず23文字と数える
 
 

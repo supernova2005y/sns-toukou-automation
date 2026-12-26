@@ -103,6 +103,20 @@ def test_x_weighted_length_rules():
     assert x_weighted_length("見て https://example.com/very/long/path?x=1") == 4 + 1 + 23
 
 
+@pytest.mark.parametrize(("text", "expected"), [  # 期待値は公式の twitter-text 3.1.0 で数えた値
+    ("見て https://example.com/aのお店です", 38),
+    ("https://example.com/a。次の文", 31),
+    ("https://example.com/a, b", 26),
+    ("（https://example.com/a?x=1&y=2）", 27),
+    ("https://example.com/aとhttps://example.com/b", 48),
+])
+def test_x_weighted_length_url_ends_before_japanese(text, expected):
+    """URL のすぐ後ろに空白なしで続く文章も数える（数え落とすと280文字を超えても通ってしまう）"""
+    from sns_post.posts import x_weighted_length
+
+    assert x_weighted_length(text) == expected
+
+
 def test_x_japanese_141_chars_is_too_long(tmp_path):
     ok = GOOD.replace("こんにちは #テスト", "あ" * 140).replace("[instagram, x]", "[x]")
     assert parse_post(write(tmp_path, "ok.md", ok)).targets == ["x"]

@@ -17,6 +17,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime
+from importlib import resources
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -33,20 +34,44 @@ X_TEXT_MAX = 280  # Xの「重みつき文字数」の上限。数え方は x_we
 
 # X の数え方（twitter-text v3 の設定）。この範囲の文字は1、ほか（日本語・絵文字など）は2と数える
 _X_WEIGHT1_RANGES = ((0x0000, 0x10FF), (0x2000, 0x200D), (0x2010, 0x201F), (0x2032, 0x2037))
-# URL は半角の「URL に使える文字」が続くところまで。すぐ後ろの日本語や、文末の . , ) などは URL に含めない（公式の twitter-text と同じ）
-_X_URL = re.compile(r"https?://[A-Za-z0-9!?*'();:&=+$/%#\[\]_.,~|@-]*[A-Za-z0-9=_#/&-]", re.IGNORECASE)
+def _x_url_pattern() -> str:
+    """X が URL とみなす範囲の正規表現。公式の twitter-text 3.1.0 の判定を短くまとめたもの。
+
+    画面（static/index.html）の文字数にも同じ文字列を渡すので、Python と JavaScript の両方で動く書き方だけを使う。
+    group(1) か group(2) が URL の直前の1文字（URL には含めない）。大文字・小文字は区別しない。
+    """
+    lines = resources.files("sns_post").joinpath("x_tlds.txt").read_text(encoding="utf-8").splitlines()
+    tlds = "|".join(t for line in lines if not line.startswith("#") for t in line.split())
+    tld = rf"(?:(?:{tlds})(?=[^0-9a-z@+-]|$)|xn--[0-9a-z-]+)"
+    accent = r"\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f\u0300-\u036f\u1e00-\u1eff"
+    # https:// があるとき：日本語のドメインも URL
+    ng = r"\s!#$%&'()*+,./:;<=>?@\[\\\]^{|}~\ufeff\u200e\u200f\u202a-\u202e\u2066-\u2069"  # ドメインに使えない文字
+    ch = rf"[^{ng}_-]"
+    host = rf"(?:{ch}(?:[^{ng}]*{ch})?\.)*{ch}(?:[^{ng}_]*{ch})?\.{tld}"
+    # https:// がないとき：半角のドメインだけが URL
+    ascii_host = rf"(?:[0-9a-z{accent}][0-9a-z{accent}-]*\.)+{tld}"
+    path_ch = rf"[0-9a-z!*';:=+,.$/%#\[\]_~@|&\u2013\u0400-\u04ff{accent}-]"
+    paren = rf"\({path_ch}+\)"
+    path = rf"/(?:(?:{path_ch}|{paren})*(?:[0-9a-z+=_#/\u0400-\u04ff{accent}-]|{paren}))?"
+    query = r"\?[0-9a-z!?*'@();:&=+$/%#\[\]_.,~|-]*[0-9a-z_&=#/-]"
+    before = r"0-9a-z@\uff20$#\uff03"  # 直前がこの文字なら URL とみなさない（メールアドレスなど）
+    head = rf"(?:(^|[^{before}])https?://{host}|(^|[^{before}_./-]){ascii_host})"
+    return rf"{head}(?::[0-9]+)?(?:{path})?(?:{query})?"
+
+
+X_URL_PATTERN = _x_url_pattern()
+_X_URL = re.compile(X_URL_PATTERN, re.IGNORECASE)
 X_URL_LENGTH = 23  # URL は長さにかかわらず23文字と数える
 
 
 def x_weighted_length(text: str) -> int:
-    """X の重みつき文字数（目安）。日本語は1文字=2、URLは23。
+    """X の重みつき文字数（目安）。日本語は1文字=2、URL（https:// なしのドメインも）は23。
 
     絵文字の結合（ZWJ）は厳密には1つの絵文字=2だが、ここでは文字ごとに数えるので多めに出る（安全側）。
     """
     text = unicodedata.normalize("NFC", text)
-    urls = _X_URL.findall(text)
-    rest = _X_URL.sub("", text)
-    total = X_URL_LENGTH * len(urls)
+    rest, urls = _X_URL.subn(lambda m: m[1] or m[2] or "", text)
+    total = X_URL_LENGTH * urls
     for ch in rest:
         cp = ord(ch)
         total += 1 if any(lo <= cp <= hi for lo, hi in _X_WEIGHT1_RANGES) else 2

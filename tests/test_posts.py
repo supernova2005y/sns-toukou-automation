@@ -109,9 +109,21 @@ def test_x_weighted_length_rules():
     ("https://example.com/a, b", 26),
     ("（https://example.com/a?x=1&y=2）", 27),
     ("https://example.com/aとhttps://example.com/b", 48),
+    # https:// なしのドメイン
+    ("example.com を見て", 30),
+    ("見てexample.com/abc?x=1です", 31),
+    ("example.co.jpとexample.com", 48),
+    # 日本語のドメイン
+    ("https://日本語.jp/a", 23),
+    ("https://日本語.jpです", 27),
+    # URL ではないもの
+    ("Node.js と a.txt", 16),
+    ("info@example.com", 16),
+    ("https://localhost/a", 19),
+    ("日本語.jp", 9),
 ])
-def test_x_weighted_length_url_ends_before_japanese(text, expected):
-    """URL のすぐ後ろに空白なしで続く文章も数える（数え落とすと280文字を超えても通ってしまう）"""
+def test_x_weighted_length_matches_official(text, expected):
+    """URL の範囲を公式と同じに数える（数え落とすと280文字を超えても通ってしまう）"""
     from sns_post.posts import x_weighted_length
 
     assert x_weighted_length(text) == expected

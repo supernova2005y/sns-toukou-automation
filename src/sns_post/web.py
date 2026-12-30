@@ -22,7 +22,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from .errors import ApiError, ConfigError, PostFileError
-from .posts import VALID_TARGETS, Post, _parse_time, is_image_url, parse_post, save_post, validate
+from .posts import VALID_TARGETS, X_URL_PATTERN, Post, _parse_time, is_image_url, parse_post, save_post, validate
 from .publisher import BusyError, Publisher, start_auto
 from .storage import MAX_IMAGE_BYTES
 
@@ -227,7 +227,9 @@ def queued_image_keys(queue: Path) -> set[str]:
 
 
 def _index_html() -> bytes:
-    return resources.files("sns_post").joinpath("static/index.html").read_bytes()
+    html = resources.files("sns_post").joinpath("static/index.html").read_text(encoding="utf-8")
+    # 文字数の数え方がサーバーとずれないよう、URL の範囲の式は posts.py のものを使う
+    return html.replace('"__X_URL_PATTERN__"', json.dumps(X_URL_PATTERN)).encode("utf-8")
 
 
 def publish_post(name: str, version: object, queue: Path, publisher: Publisher | None, now: datetime) -> dict:

@@ -29,7 +29,7 @@ sns-post = "sns_post.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-sns_post = ["static/*"]
+sns_post = ["static/*", "x_tlds.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
